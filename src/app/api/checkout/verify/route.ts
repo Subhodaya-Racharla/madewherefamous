@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import { verifyPaymentSignature } from "@/lib/razorpay";
 import { markOrderPaid } from "@/lib/orders";
-import { getUser } from "@/lib/supabase/server";
 
 export async function POST(req: Request) {
-  const user = await getUser();
-  if (!user) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+  // No login needed: the Razorpay signature proves the payment is genuine.
   const b = (await req.json().catch(() => null)) as
     | { razorpay_order_id?: string; razorpay_payment_id?: string; razorpay_signature?: string }
     | null;

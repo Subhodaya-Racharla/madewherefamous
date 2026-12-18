@@ -33,7 +33,7 @@ export function AppHeader({ me }: { me: Me }) {
             <Menu size={20} />
           </button>
           <Link
-            href={me ? "/orders" : "/login"}
+            href="/orders"
             aria-label="Profile"
             className="grid h-10 w-10 place-items-center rounded-full bg-ink text-sm font-bold text-cream"
           >

@@ -104,7 +104,7 @@ create table if not exists public.addresses (
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   order_no text not null unique default ('MWF' || to_char(now(),'YYMMDD') || lpad((floor(random()*10000))::text,4,'0')),
-  customer_id uuid not null references public.profiles(id),
+  customer_id uuid references public.profiles(id),   -- null = guest checkout
   address jsonb not null,             -- snapshot of the address at order time
   items_total integer not null,
   delivery_fee integer not null,

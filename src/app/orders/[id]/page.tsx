@@ -1,17 +1,16 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
-import { createClient, getUser } from "@/lib/supabase/server";
+import { createAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { rupees } from "@/lib/pricing";
 import { STATUS_STEPS, stepIndex } from "@/lib/status";
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const { id } = await params;
   const { placed } = await searchParams;
-  const user = await getUser();
-  if (!user) redirect(`/login?next=/orders/${id}`);
-  const supabase = await createClient();
-  const { data: o } = await supabase
+  // The order id is a long random link, like a Swiggy tracking link, so no login is needed.
+  if (!isSupabaseConfigured || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const { data: o } = await createAdminClient()
     .from("orders")
     .select("*,order_items(name,quantity,unit_price),order_events(status,place,created_at)")
     .eq("id", id)

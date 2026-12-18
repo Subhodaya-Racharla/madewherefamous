@@ -7,8 +7,7 @@ import type { Address } from "@/lib/types";
 type InItem = { foodId: string; shopId: string | null; qty: number };
 
 export async function POST(req: Request) {
-  const user = await getUser();
-  if (!user) return NextResponse.json({ error: "Please log in first" }, { status: 401 });
+  const user = await getUser(); // optional: guests can order without logging in
 
   const body = (await req.json().catch(() => null)) as { items?: InItem[]; address?: Address } | null;
   const items = (body?.items ?? []).filter((i) => i && typeof i.foodId === "string" && Number.isInteger(i.qty) && i.qty > 0 && i.qty <= 20);
@@ -64,7 +63,7 @@ export async function POST(req: Request) {
 
   const { data: order, error: oErr } = await db
     .from("orders")
-    .insert({ customer_id: user.id, address, items_total: itemsTotal, delivery_fee: fee, grand_total: grand })
+    .insert({ customer_id: user?.id ?? null, address, items_total: itemsTotal, delivery_fee: fee, grand_total: grand })
     .select("id,order_no")
     .single();
   if (oErr || !order) return NextResponse.json({ error: "Could not create order" }, { status: 500 });

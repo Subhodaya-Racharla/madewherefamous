@@ -9,6 +9,7 @@ import { LocationPicker } from "@/components/location-picker";
 import { deliveryFeeFor, rupees } from "@/lib/pricing";
 import type { Settings } from "@/lib/types";
 import { Minus, Plus } from "lucide-react";
+import { rememberOrder } from "@/lib/my-orders";
 
 type RazorpayResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 declare global {
@@ -17,7 +18,7 @@ declare global {
   }
 }
 
-export function CartView({ settings, loggedIn, paymentsReady }: { settings: Settings; loggedIn: boolean; paymentsReady: boolean }) {
+export function CartView({ settings, paymentsReady }: { settings: Settings; paymentsReady: boolean }) {
   const { items, total, add, remove, address, setAddress, clear } = useCart();
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -30,10 +31,6 @@ export function CartView({ settings, loggedIn, paymentsReady }: { settings: Sett
 
   async function pay() {
     setError("");
-    if (!loggedIn) {
-      router.push("/login?next=/cart");
-      return;
-    }
     if (!address) {
       setEditing(true);
       document.getElementById("location")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -70,6 +67,7 @@ export function CartView({ settings, loggedIn, paymentsReady }: { settings: Sett
             body: JSON.stringify(r),
           });
           if (v.ok) {
+            rememberOrder({ id: data.orderId, no: data.orderNo, total: grand, at: Date.now() });
             clear();
             router.push(`/orders/${data.orderId}?placed=1`);
           } else {
@@ -123,7 +121,7 @@ export function CartView({ settings, loggedIn, paymentsReady }: { settings: Sett
           </div>
         ) : (
           <>
-            <p className="mb-3 font-bold">Where should we deliver?</p>
+            <p className="mb-3 font-bold">Your delivery details</p>
             <LocationPicker
               initial={address}
               onSave={(a) => {
@@ -187,11 +185,11 @@ export function CartView({ settings, loggedIn, paymentsReady }: { settings: Sett
       <div className="sticky bottom-[76px] z-30 -mx-4 bg-gradient-to-t from-cream via-cream to-transparent px-4 pb-2 pt-4">
         <button
           onClick={pay}
-          disabled={paying || (loggedIn && Boolean(address) && !paymentsReady)}
+          disabled={paying || (Boolean(address) && !paymentsReady)}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-4 text-[16px] font-extrabold text-white shadow-lg shadow-brand/25 disabled:opacity-50"
         >
           {paying && <Loader2 className="animate-spin" size={18} />}
-          {!loggedIn ? "Log in to continue" : !address ? "Add delivery location" : `Pay ${rupees(grand)}`}
+          {!address ? "Add delivery details" : `Pay ${rupees(grand)}`}
         </button>
       </div>
     </div>
