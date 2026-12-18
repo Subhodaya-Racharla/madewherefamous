@@ -36,8 +36,10 @@ export function CartView({ settings, loggedIn, paymentsReady }: { settings: Sett
     }
     if (!address) {
       setEditing(true);
+      document.getElementById("location")?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
+    if (!paymentsReady) return;
     setPaying(true);
     try {
       const res = await fetch("/api/checkout", {
@@ -185,7 +187,7 @@ export function CartView({ settings, loggedIn, paymentsReady }: { settings: Sett
       <div className="sticky bottom-[76px] z-30 -mx-4 bg-gradient-to-t from-cream via-cream to-transparent px-4 pb-2 pt-4">
         <button
           onClick={pay}
-          disabled={paying || !paymentsReady}
+          disabled={paying || (loggedIn && Boolean(address) && !paymentsReady)}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-4 text-[16px] font-extrabold text-white shadow-lg shadow-brand/25 disabled:opacity-50"
         >
           {paying && <Loader2 className="animate-spin" size={18} />}
