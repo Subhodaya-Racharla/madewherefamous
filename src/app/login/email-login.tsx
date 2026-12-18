@@ -5,35 +5,82 @@ import { createClient } from "@/lib/supabase/client";
 
 export function EmailLogin({ next }: { next: string }) {
   const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    setState("sending");
+  async function sendCode(e?: React.FormEvent) {
+    e?.preventDefault();
+    setError("");
+    setBusy(true);
     const { error } = await createClient().auth.signInWithOtp({
       email: email.trim(),
+      // the email's link also works; the code works once the email template shows {{ .Token }}
       options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
     });
-    if (error) {
-      setError(error.message);
-      setState("error");
-    } else setState("sent");
+    setBusy(false);
+    if (error) setError(error.message);
+    else {
+      setStep("code");
+      setCode("");
+    }
   }
 
-  if (state === "sent") {
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    const { error } = await createClient().auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" });
+    if (error) {
+      setBusy(false);
+      setError("That code didn't work. Check it, or send a new one.");
+      return;
+    }
+    // full reload so the header and server pages see the new login
+    window.location.href = next;
+  }
+
+  const input =
+    "w-full rounded-2xl border border-line bg-white px-4 py-3.5 text-[15px] outline-none focus:border-brand";
+  const button =
+    "flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-3.5 font-bold text-white shadow-lg shadow-brand/20 disabled:opacity-60";
+
+  if (step === "code") {
     return (
-      <div className="rounded-2xl bg-leaf/10 p-4 text-sm">
-        <p className="font-bold text-leaf">Check your email</p>
-        <p className="mt-1 text-muted">
-          We sent a login link to <b className="text-ink">{email}</b>. Open it on this phone to continue.
+      <form onSubmit={verify} className="space-y-3 text-left">
+        <p className="text-sm text-muted">
+          We emailed <b className="text-ink">{email}</b>. Enter the code from the email, or just tap the
+          login link in it. Check spam too.
         </p>
-      </div>
+        <input
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+          placeholder="Enter code"
+          className={`${input} text-center text-2xl font-bold tracking-[0.4em]`}
+        />
+        <button disabled={busy || code.length < 6} className={button}>
+          {busy && <Loader2 className="animate-spin" size={18} />}
+          Verify & log in
+        </button>
+        {error && <p className="text-sm text-brand-dark">{error}</p>}
+        <div className="flex justify-between text-sm font-bold">
+          <button type="button" onClick={() => setStep("email")} className="text-muted">
+            Change email
+          </button>
+          <button type="button" onClick={() => sendCode()} disabled={busy} className="text-brand">
+            Resend code
+          </button>
+        </div>
+      </form>
     );
   }
 
   return (
-    <form onSubmit={send} className="space-y-3">
+    <form onSubmit={sendCode} className="space-y-3">
       <input
         type="email"
         required
@@ -41,16 +88,13 @@ export function EmailLogin({ next }: { next: string }) {
         onChange={(e) => setEmail(e.target.value)}
         placeholder="you@example.com"
         autoComplete="email"
-        className="w-full rounded-2xl border border-line bg-white px-4 py-3.5 text-[15px] outline-none focus:border-brand"
+        className={input}
       />
-      <button
-        disabled={state === "sending"}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-3.5 font-bold text-white shadow-lg shadow-brand/20 disabled:opacity-60"
-      >
-        {state === "sending" ? <Loader2 className="animate-spin" size={18} /> : <Mail size={18} />}
-        Send login link
+      <button disabled={busy} className={button}>
+        {busy ? <Loader2 className="animate-spin" size={18} /> : <Mail size={18} />}
+        Send code
       </button>
-      {state === "error" && <p className="text-sm text-brand-dark">{error}</p>}
+      {error && <p className="text-sm text-brand-dark">{error}</p>}
     </form>
   );
 }
