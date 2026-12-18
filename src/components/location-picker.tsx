@@ -1,7 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { Crosshair, Loader2, MapPin } from "lucide-react";
+import { Crosshair, Link2, Loader2, MapPin } from "lucide-react";
+import { isShortMapsLink, parseLatLng } from "@/lib/parse-location";
 import type { Address } from "@/lib/types";
 
 const LocationMap = dynamic(() => import("./location-map"), {
@@ -58,6 +59,66 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
     );
   }
 
+  const [link, setLink] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+
+  async function applyLink(text: string) {
+    setError("");
+    const direct = parseLatLng(text);
+    if (direct) {
+      setLink("");
+      return move(direct.lat, direct.lng);
+    }
+    if (isShortMapsLink(text) || /https?:\/\//.test(text)) {
+      setLinkBusy(true);
+      try {
+        const r = await fetch("/api/resolve-location", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: text }),
+        });
+        const j = await r.json();
+        if (r.ok && typeof j.lat === "number") {
+          setLink("");
+          await move(j.lat, j.lng);
+        } else setError("Couldn't read that link. In WhatsApp, open the location, tap Share, and copy the Google Maps link.");
+      } finally {
+        setLinkBusy(false);
+      }
+      return;
+    }
+    setError("That doesn't look like a location link. Paste a Google Maps or WhatsApp location link.");
+  }
+
+  const linkBox = (
+    <div className="rounded-2xl border border-line bg-white p-3">
+      <p className="mb-2 flex items-center gap-1.5 text-sm font-bold">
+        <Link2 size={16} className="text-brand" /> Ordering for family? Paste their location link
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (link.trim()) applyLink(link.trim());
+        }}
+        className="flex gap-2"
+      >
+        <input
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          onPaste={(e) => {
+            const t = e.clipboardData.getData("text");
+            if (t) setTimeout(() => applyLink(t.trim()), 0);
+          }}
+          placeholder="maps.google.com/… or WhatsApp location"
+          className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2.5 text-sm outline-none focus:border-brand"
+        />
+        <button disabled={linkBusy || !link.trim()} className="rounded-xl bg-ink px-4 text-sm font-bold text-cream disabled:opacity-40">
+          {linkBusy ? <Loader2 className="animate-spin" size={16} /> : "Use"}
+        </button>
+      </form>
+    </div>
+  );
+
   const phoneOk = /^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").slice(-10));
   const canSave = pos && flat.trim() && name.trim() && phoneOk;
 
@@ -72,7 +133,9 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
           {locating ? <Loader2 className="animate-spin" size={20} /> : <Crosshair size={20} />}
           {locating ? "Finding you…" : "Use my current location"}
         </button>
-      ) : (
+      ) : null}
+      {!pos && linkBox}
+      {pos && (
         <>
           <div className="overflow-hidden rounded-2xl border border-line">
             <LocationMap lat={pos.lat} lng={pos.lng} onMove={move} />
@@ -81,10 +144,11 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
               <span className="text-muted">{mapAddress || "Pin set"}</span>
             </div>
           </div>
-          <p className="text-xs text-muted">Ordering for someone else? Drag the pin or tap the map to their place.</p>
+          <p className="text-xs text-muted">Not quite right? Drag the pin or tap the map.</p>
           <button onClick={useCurrent} className="flex items-center gap-1.5 text-sm font-bold text-brand">
-            <Crosshair size={16} /> Use current location again
+            <Crosshair size={16} /> Use my current location
           </button>
+          {linkBox}
           <div className="grid gap-3">
             <Field label="House / flat no., building *" value={flat} onChange={setFlat} placeholder="e.g. Flat 302, Sai Residency" />
             <Field label="Landmark" value={landmark} onChange={setLandmark} placeholder="e.g. Near Ratnadeep" />
