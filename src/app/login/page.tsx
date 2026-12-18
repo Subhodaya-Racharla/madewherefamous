@@ -2,7 +2,7 @@ import { LoginButton } from "./login-button";
 import { EmailLogin } from "./email-login";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
-export const metadata = { title: "Log in — MadeWhereFamous" };
+export const metadata = { title: "Log in — MadeWhereFamous", robots: { index: false, follow: false } };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;

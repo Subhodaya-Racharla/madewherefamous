@@ -9,7 +9,7 @@ import {
 import { ImageInput } from "@/components/image-input";
 import { DeleteButton } from "@/components/confirm-button";
 
-export const metadata = { title: "Admin — MadeWhereFamous" };
+export const metadata = { title: "Admin — MadeWhereFamous", robots: { index: false, follow: false } };
 
 const TABS = ["orders", "foods", "shops", "settings"] as const;
 const input = "w-full rounded-lg border border-line bg-white px-2.5 py-2 text-sm outline-none focus:border-brand";
@@ -37,7 +37,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     <div className="px-4">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-[28px] font-semibold">Admin</h1>
-        <Link href="/" className="text-sm font-bold text-brand">View site</Link>
+        <div className="flex items-center gap-3">
+          <Link href="/" className="text-sm font-bold text-brand">View site</Link>
+          <form action="/auth/signout" method="post">
+            <button className="text-sm font-bold text-muted">Log out</button>
+          </form>
+        </div>
       </div>
       <nav className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
         {TABS.map((x) => (

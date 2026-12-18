@@ -5,7 +5,6 @@ import "./globals.css";
 import { CartProvider } from "@/components/cart-provider";
 import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
-import { getProfile } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "MadeWhereFamous — Famous foods, made where they're famous",
@@ -16,14 +15,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#fbf6ee", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const profile = await getProfile().catch(() => null);
-  const me = profile ? { name: profile.full_name, email: profile.email, isAdmin: profile.role === "admin" } : null;
 
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full">
         <CartProvider>
-          <AppHeader me={me} />
+          <AppHeader />
           <main className="mx-auto max-w-2xl pb-40">{children}</main>
           <BottomNav />
         </CartProvider>

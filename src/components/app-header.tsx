@@ -1,12 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronDown, Info, LogIn, LogOut, Mail, MapPin, Menu, Package, Store, User, X, Shield } from "lucide-react";
+import { ChevronDown, Info, Mail, MapPin, Menu, Package, Store, User, X } from "lucide-react";
 import { useCart } from "./cart-provider";
 
-type Me = { name: string | null; email: string | null; isAdmin: boolean } | null;
-
-export function AppHeader({ me }: { me: Me }) {
+export function AppHeader() {
   const { address } = useCart();
   const [open, setOpen] = useState(false);
 
@@ -37,7 +35,7 @@ export function AppHeader({ me }: { me: Me }) {
             aria-label="Profile"
             className="grid h-10 w-10 place-items-center rounded-full bg-ink text-sm font-bold text-cream"
           >
-            {me?.name ? me.name.charAt(0).toUpperCase() : <User size={18} />}
+            <User size={18} />
           </Link>
         </div>
       </header>
@@ -54,31 +52,12 @@ export function AppHeader({ me }: { me: Me }) {
                 <X />
               </button>
             </div>
-            {me && (
-              <p className="mb-4 rounded-xl bg-sand px-3 py-2 text-sm">
-                Hi <b>{me.name ?? me.email}</b>
-              </p>
-            )}
             <ul className="space-y-1 text-[15px] font-semibold" onClick={() => setOpen(false)}>
               <MenuLink href="/orders" icon={<Package size={18} />} label="My Orders" />
               <MenuLink href="/about" icon={<Info size={18} />} label="About" />
               <MenuLink href="/contact" icon={<Mail size={18} />} label="Contact" />
               <MenuLink href="/seller" icon={<Store size={18} />} label="List your shop" />
-              {me?.isAdmin && <MenuLink href="/admin" icon={<Shield size={18} />} label="Admin" />}
             </ul>
-            <div className="mt-auto">
-              {me ? (
-                <form action="/auth/signout" method="post">
-                  <button className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] font-semibold text-muted">
-                    <LogOut size={18} /> Log out
-                  </button>
-                </form>
-              ) : (
-                <Link href="/login" onClick={() => setOpen(false)} className="flex items-center justify-center gap-2 rounded-xl bg-brand py-3 font-bold text-white">
-                  <LogIn size={18} /> Log in
-                </Link>
-              )}
-            </div>
           </nav>
         </div>
       )}
