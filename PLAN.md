@@ -7,16 +7,17 @@
 **MadeWhereFamous** (madewherefamous.com) is a website that sells famous local foods of Andhra Pradesh, bought from the actual shops in the town each food is famous for — e.g. **Atreyapuram Pootharekulu**, **Tapeswaram Kaja**. The promise is authenticity: never copies made elsewhere.
 
 - Shops in each town register (free) and get orders through the site.
-- The owner (admin) buys from the shop at the shop's price, sells to the customer at a higher price, and keeps the margin.
-- The owner's own riders pick up from shops, send parcels by bus (APSRTC cargo / private travels), and deliver in the destination city. Other cities can be shipped by courier.
-- First market: **Hyderabad**. Later: Vizag and other cities.
+- The customer pays once. **Razorpay Route** splits the payment automatically: the shop's price goes straight to the shop's bank, the margin stays with the owner.
+- **Delivery is fully automated with Shiprocket**: the courier picks up from the shop and delivers to the customer's door, anywhere in India. No own riders, no bus route.
+- Customers order as guests (no login): details and location are asked only at checkout.
 
 ## 2. Tech stack
 
 - **Next.js** (App Router, TypeScript) on **Vercel**
 - **Supabase**: Postgres, Auth (phone OTP), Storage (images only, no video), Row Level Security
 - **Razorpay**: online payments only (UPI incl. dynamic QR, cards). **No cash on delivery.**
-- **WhatsApp** notifications (via a WhatsApp Business API provider) for riders, shops and customers
+- **Shiprocket** for courier booking, pickup and live tracking
+- **WhatsApp** notifications later (shops and customers)
 - Google Maps for location pin and navigation links
 - Tailwind CSS
 
@@ -32,10 +33,9 @@
 
 | Role | Logs in with | Sees |
 |---|---|---|
-| Customer | Phone + OTP | Customer site |
-| Shop owner | Phone + OTP | Shop dashboard |
-| Rider | Phone + OTP | Rider page |
-| Admin (owner) | Phone + OTP, admin flag | Admin panel |
+| Customer | No login (guest checkout) | Customer site |
+| Shop owner | Email/phone code (Phase 2) | Shop dashboard |
+| Admin (owner) | Email login, admin flag, hidden at /admin | Admin panel |
 
 One phone number = one account with one role. Roles are enforced with Supabase RLS.
 
@@ -99,52 +99,23 @@ Entry: **"List your shop"** link in the hamburger menu, also at `/seller` so it 
 - **Payments** — every pickup payment received from our rider: date, order, amount.
 - **Profile** — shop details, photos, address, UPI ID.
 
-## 7. Rider side
+## 7. Delivery (automated)
 
-Riders are people the admin adds and assigns per city/area (more can be hired later).
-
-### 7.1 Rider page (bottom tabs)
-- **Assigned** — orders/legs assigned to them, with a WhatsApp notification when assigned.
-- **Current job** — step-by-step screen with **one big button per step**. Each tap records **time + GPS location**, and some steps take a photo/receipt number.
-- **History / Earnings** — completed jobs (and per-delivery pay, if used later).
-
-### 7.2 Pickup flow
-- At pickup the rider **pays the shop by UPI** and logs the amount (shows in shop's Payments and admin Payments).
-
-### 7.3 Delivery
-- Each drop has a **Navigate** button that opens Google Maps to the customer's pin.
-- Final step: **Delivered** (optional photo).
-
-## 8. Order tracking — custom routes (key feature)
-
-Each order has a **route made of legs**. Admin builds it, and it is fully customizable.
-
-Example route:
-1. Leg 1 — Rider A: Atreyapuram shop → Ravulapalem
-2. Leg 2 — APSRTC cargo: Ravulapalem → Hyderabad (receipt number + slip photo)
-3. Leg 3 — Rider B: Hyderabad bus stand → customer
-
-Rules:
-- Admin can **add, remove and reorder legs and steps** for any order.
-- Each leg has its own assignee (rider, bus, or courier) and its own steps.
-- **Route templates**: save common routes (e.g. "Atreyapuram → Hyderabad") and apply in one tap, then tweak.
-- For courier legs (Shiprocket / Delhivery etc.), store the tracking number.
-- Standard status steps (customer-visible): Order placed → Rider assigned → Reached shop → Picked up → In transit → Out for delivery → Delivered.
-- Every step stores **timestamp, place name, GPS, who did it, and optional photo/receipt**.
-- Admin sees the full detailed timeline (e.g. "Picked up, Atreyapuram, 10:15" → "Reached Ravulapalem" → "Handed to APSRTC cargo, receipt #…"). The customer sees a simpler version.
+- When an order is paid, the site picks the shop for each item (least busy shop that stocks it), books a Shiprocket courier from the shop's pickup address to the customer, and schedules pickup.
+- One parcel per shop. Each shop's pickup address is registered in Shiprocket automatically the first time.
+- Tracking updates arrive by webhook and move the order: Courier assigned → Picked up → On the way → Out for delivery → Delivered, with place and time.
+- The customer gets a live courier tracking link on their order page.
 
 ## 9. Admin panel
 
 Bottom tabs on mobile / sidebar on desktop.
 
-- **Orders** — every order: customer, pin, items, total, assigned shop, current status. Assign a shop manually or auto-rotate. Open full timeline.
+- **Orders** — every order: customer, full address, items, total, status, courier + AWB tracking, each shop's payout. "Book courier" retry if a booking failed.
 - **Shops** — pending sign-ups: approve / reject (check photos, call if needed). Pause/unpause a shop (quality issues, festivals). See rating and order count.
 - **Products** — manage the Home list and carousel: add a famous food, main photo, **customer price**, drag to reorder, hide if no stock. Shows each shop's price beside it and the **margin**.
-- **Payments** — money in (Razorpay payments matched to orders) and money out (rider payments to shops). Profit for day / week / month (after gateway fee, packing, transport).
-- **Deliveries** — today's drops grouped by city/area; **route builder** and route templates.
-- **Riders** — add riders, set their city/area, see what each is handling.
-- **Reports** — time between every step (e.g. ordered → picked up, picked up → on bus), averages per week, per rider and per route, to find delays.
-- **Settings** — delivery fee, free-delivery threshold, cities served, WhatsApp templates.
+- **Payments** — money in (Razorpay) and Route payouts to shops (scheduled / processed / failed / pay manually). Profit for day / week / month.
+- **Reports** — time between every step (ordered → picked up → delivered), averages per shop and per courier, to find delays.
+- **Settings** — delivery fee, free-delivery threshold, courier box size, auto-ship on/off.
 
 ## 10. Pricing model
 
@@ -152,25 +123,22 @@ Bottom tabs on mobile / sidebar on desktop.
 - Razorpay fee (~2%) is absorbed into the customer price, not charged separately.
 - Small delivery fee, free above threshold.
 - Shop registration is **free**. (Later idea: paid "featured shop" placement — not now.)
-- Shops are paid **at pickup** by the rider via UPI.
+- Shops are paid automatically through **Razorpay Route** (each shop needs a linked account). Shops without one are listed as "pay yourself".
 
 ## 11. Notifications (WhatsApp)
 
-- Rider: new order/leg assigned.
 - Shop: new order to prepare.
 - Customer: order confirmed, picked up, out for delivery, delivered.
 - Admin: new order, new shop sign-up.
 
 ## 12. Data model (starting point)
 
-`profiles` (id, phone, name, role) · `addresses` (user, lat, lng, flat, landmark, label) · `towns` · `famous_foods` (name, town, photo, customer_price, sort_order, visible) · `shops` (owner, town, details, photos, upi_id, status, rating) · `shop_products` (shop, famous_food, shop_price, in_stock) · `orders` (customer, address snapshot, totals, delivery_fee, payment_status, razorpay ids, assigned_shop, status) · `order_items` · `route_templates` · `order_legs` (order, sequence, type rider/bus/courier, assignee, from, to, tracking_no) · `leg_events` (leg, step, timestamp, lat, lng, place, photo_url, note, by_user) · `shop_payouts` (order, shop, amount, paid_by, time) · `riders` (profile, city, area) · `reviews` · `settings`.
+`profiles` (id, phone, name, role) · `addresses` (user, lat, lng, flat, landmark, label) · `towns` · `famous_foods` (name, town, photo, customer_price, sort_order, visible) · `shops` (owner, town, details, photos, upi_id, status, rating) · `shop_products` (shop, famous_food, shop_price, in_stock) · `orders` (customer, address snapshot, totals, delivery_fee, payment_status, razorpay ids, assigned_shop, status) · `order_items` · `shipments` (order, shop, AWB, courier, status) · `transfers` (order, shop, amount, status) · `reviews` · `settings`.
 
 ## 13. Build phases
 
-1. **Phase 1 — Customer side + payments:** auth (OTP), Home (carousel + list + Add counter), Shops, shop page, Cart, location map, Razorpay checkout + webhook, order confirmation, My Orders (basic). Minimal admin to add foods, shops and prices by hand.
-2. **Phase 2 — Shop owner side:** List your shop registration, approval flow, shop dashboard (Orders, Products, Payments, Profile), Telugu/English.
-3. **Phase 3 — Admin panel:** Orders, Shops, Products, Payments, Settings, margin view.
-4. **Phase 4 — Riders + tracking:** rider page, route builder with legs and templates, step events with time/GPS/photo, customer tracking timeline, Deliveries tab, Reports.
-5. **Phase 5 — Notifications + polish:** WhatsApp notifications, reviews, performance, SEO.
-
-Test each phase on a real phone before moving on.
+1. **Phase 1 — Customer side + payments** ✅ guest checkout, location (GPS / pasted link), Razorpay, tracking page, simple admin.
+2. **Phase 1b — Automation** ✅ Shiprocket auto-booking + tracking webhook, Razorpay Route payouts (switch on once accounts are connected).
+3. **Phase 2 — Shop owner side:** List your shop sign-up, approval, shop dashboard (Orders to pack, Products & prices, Payouts, Profile), Telugu/English.
+4. **Phase 3 — Admin extras:** reports, profit view, analytics.
+5. **Phase 4 — Notifications + polish:** WhatsApp/email updates, reviews, SEO, custom domain.

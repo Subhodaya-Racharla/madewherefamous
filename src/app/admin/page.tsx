@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { createAdminClient, getProfile, isSupabaseConfigured } from "@/lib/supabase/server";
 import { rupees } from "@/lib/pricing";
 import { STATUS_LABEL } from "@/lib/status";
+import { isShiprocketConfigured, trackingUrl } from "@/lib/shiprocket";
 import {
-  addTown, deleteFood, deleteShop, deleteTown, saveFood, saveSettings, saveShop, saveShopProduct, saveTown, setOrderStatus,
+  addTown, bookCourier, deleteFood, deleteShop, deleteTown, saveFood, saveSettings, saveShop, saveShopProduct, saveTown,
 } from "./actions";
 import { ImageInput } from "@/components/image-input";
 import { DeleteButton } from "@/components/confirm-button";
@@ -53,7 +54,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       </nav>
 
       <div className="mt-5 space-y-4 pb-10">
-        {tab === "orders" && <Orders shops={shops ?? []} />}
+        {tab === "orders" && <Orders />}
 
         {tab === "foods" && (
           <>
@@ -69,6 +70,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                   </select>
                   <input name="customer_price" type="number" placeholder="Customer price ₹" defaultValue={f?.customer_price} className={input} required />
                   <input name="unit" placeholder="Box of 10 / 500 g" defaultValue={f?.unit} className={input} />
+                  <label className="col-span-2 flex items-center gap-2 text-xs font-bold text-muted">
+                    Packed weight (grams, for courier)
+                    <input name="weight_grams" type="number" defaultValue={f?.weight_grams ?? 500} className={`${input} w-24`} />
+                  </label>
                   <ImageInput current={f?.image_url} />
                   <input name="description" placeholder="Short description" defaultValue={f?.description ?? ""} className={`${input} col-span-2`} />
                   <input name="sort_order" type="number" placeholder="Order" defaultValue={f?.sort_order ?? 0} className={input} />
@@ -116,7 +121,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           [...(shops ?? []), null].map((s) => (
             <div key={s?.id ?? "new"} className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
               <form action={saveShop} className="space-y-2">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-muted">{s ? s.name : "Add a shop"}</p>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-muted">
+                  {s ? s.name : "Add a shop"}
+                  {s?.shiprocket_pickup && <span className="ml-2 normal-case text-leaf">✓ courier pickup set</span>}
+                  {s?.razorpay_account_id && <span className="ml-2 normal-case text-leaf">✓ auto-payout</span>}
+                </p>
                 <input type="hidden" name="id" defaultValue={s?.id ?? ""} />
                 <div className="grid grid-cols-2 gap-2">
                   <input name="name" placeholder="Shop name" defaultValue={s?.name} className={input} required />
@@ -127,7 +136,14 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                   <input name="owner_name" placeholder="Owner name" defaultValue={s?.owner_name ?? ""} className={input} />
                   <input name="phone" placeholder="Phone" defaultValue={s?.phone ?? ""} className={input} />
                   <input name="since_year" type="number" placeholder="Since year" defaultValue={s?.since_year ?? ""} className={input} />
-                  <input name="upi_id" placeholder="UPI ID" defaultValue={s?.upi_id ?? ""} className={input} />
+                  <input name="email" placeholder="Email (optional)" defaultValue={s?.email ?? ""} className={input} />
+                  <p className="col-span-2 pt-1 text-xs font-bold text-muted">Pickup address (the courier collects from here)</p>
+                  <input name="address_line" placeholder="Shop no., street, area" defaultValue={s?.address_line ?? ""} className={`${input} col-span-2`} />
+                  <input name="city" placeholder="City / village" defaultValue={s?.city ?? ""} className={input} />
+                  <input name="pincode" placeholder="Pincode" inputMode="numeric" defaultValue={s?.pincode ?? ""} className={input} />
+                  <input name="state" placeholder="State" defaultValue={s?.state ?? "Andhra Pradesh"} className={`${input} col-span-2`} />
+                  <p className="col-span-2 pt-1 text-xs font-bold text-muted">Razorpay Route linked account (shop gets paid automatically)</p>
+                  <input name="razorpay_account_id" placeholder="acc_XXXXXXXXXXXX (blank = you pay the shop yourself)" defaultValue={s?.razorpay_account_id ?? ""} className={`${input} col-span-2`} />
                   <ImageInput current={s?.image_url} />
                   <textarea name="story" placeholder="Short story of the shop" defaultValue={s?.story ?? ""} className={`${input} col-span-2`} />
                   <select name="status" defaultValue={s?.status ?? "approved"} className={input}>
@@ -146,7 +162,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
               </form>
               {s && (
                 <div className="border-t border-dashed border-line pt-3">
-                  <p className="mb-2 text-xs font-bold text-muted">What this shop sells · shop price (what we pay). Clear the price and Save to remove.</p>
+                  <p className="mb-2 text-xs font-bold text-muted">What this shop sells · shop price (what the shop gets). Clear the price and Save to remove.</p>
                   {foods?.filter((f) => f.town_id === s.town_id).map((f) => {
                     const row = sp?.find((x) => x.shop_id === s.id && x.food_id === f.id);
                     return (
@@ -174,6 +190,16 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
             <label className="block text-sm font-bold">Free delivery above (₹)
               <input name="free_delivery_above" type="number" defaultValue={settings?.free_delivery_above} className={input} />
             </label>
+            <p className="pt-2 text-sm font-bold">Courier box size (cm)</p>
+            <div className="grid grid-cols-3 gap-2">
+              <input name="box_length_cm" type="number" defaultValue={settings?.box_length_cm ?? 20} className={input} aria-label="Length" />
+              <input name="box_breadth_cm" type="number" defaultValue={settings?.box_breadth_cm ?? 15} className={input} aria-label="Breadth" />
+              <input name="box_height_cm" type="number" defaultValue={settings?.box_height_cm ?? 10} className={input} aria-label="Height" />
+            </div>
+            <label className="flex items-center gap-2 pt-2 text-sm font-bold">
+              <input type="checkbox" name="auto_ship" defaultChecked={settings?.auto_ship ?? true} /> Book courier automatically when an order is paid
+            </label>
+            <p className="text-xs text-muted">Shiprocket: {isShiprocketConfigured() ? "connected ✓" : "not connected yet"}</p>
             <button className={btn}>Save</button>
           </form>
         )}
@@ -182,44 +208,65 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   );
 }
 
-async function Orders({ shops }: { shops: { id: string; name: string }[] }) {
+async function Orders() {
   const d = createAdminClient();
   const { data: orders } = await d
     .from("orders")
-    .select("*,order_items(name,quantity,shop_id)")
+    .select("*,order_items(name,quantity),shipments(*,shops(name)),transfers(*,shops(name))")
     .neq("status", "awaiting_payment")
+    .neq("status", "cancelled")
     .order("created_at", { ascending: false })
     .limit(50);
   if (!orders?.length) return <p className="py-10 text-center text-sm text-muted">No paid orders yet.</p>;
+  type Ship = { id: string; awb: string | null; courier: string | null; status: string; last_update: string | null; error: string | null; shops: { name: string } | null };
+  type Tr = { id: string; amount: number; status: string; shops: { name: string } | null };
   return (
     <>
-      {orders.map((o) => (
-        <form key={o.id} action={setOrderStatus} className="space-y-2 rounded-2xl bg-white p-4 text-sm shadow-sm">
-          <input type="hidden" name="id" value={o.id} />
-          <div className="flex justify-between">
-            <b>#{o.order_no}</b>
-            <span className="text-muted">{new Date(o.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+      {orders.map((o) => {
+        const ships = (o.shipments ?? []) as Ship[];
+        const trs = (o.transfers ?? []) as Tr[];
+        const needsBooking = o.payment_status === "paid" && (!ships.length || ships.some((x) => !x.awb));
+        return (
+          <div key={o.id} className="space-y-2 rounded-2xl bg-white p-4 text-sm shadow-sm">
+            <div className="flex justify-between">
+              <Link href={`/orders/${o.id}`} className="font-bold">#{o.order_no}</Link>
+              <span className="text-muted">{new Date(o.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+            </div>
+            <p>{(o.order_items as { name: string; quantity: number }[]).map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+            <p className="text-muted">
+              {o.address.receiver_name} · {o.address.receiver_phone} ·{" "}
+              {[o.address.flat, o.address.area, o.address.landmark, o.address.city, o.address.state, o.address.pincode].filter(Boolean).join(", ")}
+            </p>
+            <p className="font-bold">
+              {rupees(o.grand_total)} · {o.payment_status} · <span className="text-brand">{STATUS_LABEL[o.status] ?? o.status}</span>
+            </p>
+            {ships.map((x) => (
+              <p key={x.id} className={`rounded-lg px-2.5 py-1.5 text-xs ${x.error ? "bg-brand/10 text-brand-dark" : "bg-sand"}`}>
+                🚚 {x.shops?.name}: {x.awb ? (
+                  <>
+                    {x.courier} ·{" "}
+                    <a className="font-bold underline" target="_blank" href={trackingUrl(x.awb)}>AWB {x.awb}</a> · {x.last_update ?? x.status}
+                  </>
+                ) : (
+                  x.error ?? "waiting to book"
+                )}
+              </p>
+            ))}
+            {trs.map((x) => (
+              <p key={x.id} className="rounded-lg bg-leaf/10 px-2.5 py-1.5 text-xs">
+                💸 {x.shops?.name}: {rupees(x.amount)} ·{" "}
+                {x.status === "manual" ? "pay this shop yourself (no linked account)" : x.status}
+              </p>
+            ))}
+            {needsBooking && (
+              <form action={bookCourier}>
+                <input type="hidden" name="id" value={o.id} />
+                <button className={btn}>{ships.length ? "Try booking courier again" : "Book courier"}</button>
+              </form>
+            )}
           </div>
-          <p>{(o.order_items as { name: string; quantity: number }[]).map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
-          <p className="text-muted">
-            {o.address.receiver_name} · {o.address.receiver_phone} ·{" "}
-            {[o.address.flat, o.address.area, o.address.landmark, o.address.city, o.address.state, o.address.pincode].filter(Boolean).join(", ")}{" "}
-            <a className="font-bold text-brand" target="_blank" href={`https://www.google.com/maps/search/?api=1&query=${o.address.lat},${o.address.lng}`}>Map</a>
-          </p>
-          <p className="font-bold">{rupees(o.grand_total)} · {o.payment_status}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <select name="status" defaultValue={o.status} className={input}>
-              {Object.entries(STATUS_LABEL).filter(([k]) => k !== "awaiting_payment").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-            <select name="assigned_shop_id" defaultValue={o.assigned_shop_id ?? ""} className={input}>
-              <option value="">Assign shop…</option>
-              {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <input name="place" placeholder="Place (e.g. Ravulapalem)" className={input} />
-            <button className={btn}>Update</button>
-          </div>
-        </form>
-      ))}
+        );
+      })}
     </>
   );
 }

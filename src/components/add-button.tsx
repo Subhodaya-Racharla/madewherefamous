@@ -19,6 +19,13 @@ export function AddButton({ food, shop }: { food: Food; shop?: { id: string; nam
     price: food.price,
   };
 
+  if (food.available === false && qty === 0) {
+    return (
+      <span className="grid h-9 w-24 place-items-center rounded-lg border border-line bg-white text-[11px] font-extrabold uppercase tracking-wide text-muted">
+        Coming soon
+      </span>
+    );
+  }
   if (qty === 0) {
     return (
       <button

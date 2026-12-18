@@ -36,6 +36,21 @@ npm install
 npm run dev
 ```
 
+## Automated delivery (Shiprocket)
+
+1. Sign up at shiprocket.in and finish KYC (Laxis Solutions documents).
+2. Settings → API → Configure → create an **API user** (a separate email). Put its email/password in Vercel as `SHIPROCKET_EMAIL` / `SHIPROCKET_PASSWORD`.
+3. Settings → API → Webhooks → URL `https://your-domain/api/courier/updates`, pick any secret token, and put it in Vercel as `SHIPROCKET_WEBHOOK_TOKEN`.
+4. In Admin → Shops, fill each shop's pickup address, pincode and phone. The site registers it in Shiprocket the first time it ships (Shiprocket may text the shop a one-time code to verify the phone).
+5. Redeploy. From then on, every paid order books a courier automatically; tracking updates appear on the order page.
+
+## Automatic shop payouts (Razorpay Route)
+
+1. Ask Razorpay to enable **Route** on your account (needs live activation).
+2. Razorpay → Route → Linked Accounts → add each shop (their bank + KYC). Copy the `acc_…` id.
+3. Paste it into Admin → Shops → "Razorpay Route linked account". Each payment then sends the shop its price automatically; you keep the margin.
+4. Add `transfer.processed` and `transfer.failed` to your Razorpay webhook events.
+
 ## Next phases (see PLAN.md)
 
-2. Shop owner sign-up + dashboard · 3. Full admin panel · 4. Riders, route builder, timeline with places · 5. WhatsApp notifications
+2. Shop owner sign-up + dashboard · 3. Admin reports · 4. WhatsApp notifications, custom domain

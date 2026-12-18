@@ -4,6 +4,7 @@ import { CheckCircle2 } from "lucide-react";
 import { createAdminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { rupees } from "@/lib/pricing";
 import { STATUS_STEPS, stepIndex } from "@/lib/status";
+import { trackingUrl } from "@/lib/shiprocket";
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const { id } = await params;
@@ -12,7 +13,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   if (!isSupabaseConfigured || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { data: o } = await createAdminClient()
     .from("orders")
-    .select("*,order_items(name,quantity,unit_price),order_events(status,place,created_at)")
+    .select("*,order_items(name,quantity,unit_price),order_events(status,place,created_at),shipments(awb,courier)")
     .eq("id", id)
     .maybeSingle();
   if (!o) notFound();
@@ -21,8 +22,13 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const events = (o.order_events as { status: string; place: string | null; created_at: string }[]) ?? [];
   const timeOf = (key: string) => {
     const e = events.filter((x) => x.status === key).at(-1);
-    return e ? new Date(e.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null;
+    if (!e) return null;
+    const when = new Date(e.created_at).toLocaleString("en-IN", {
+      day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata",
+    });
+    return e.place ? `${when} · ${e.place}` : when;
   };
+  const ships = ((o.shipments ?? []) as { awb: string | null; courier: string | null }[]).filter((x) => x.awb);
 
   return (
     <div className="space-y-4 px-4">
@@ -63,6 +69,19 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
           </ol>
         )}
       </section>
+
+      {ships.map((x) => (
+        <a
+          key={x.awb}
+          href={trackingUrl(x.awb!)}
+          target="_blank"
+          rel="noopener"
+          className="flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-sm font-bold text-cream"
+        >
+          <span>🚚 {x.courier} · {x.awb}</span>
+          <span>Live tracking ›</span>
+        </a>
+      ))}
 
       <section className="rounded-3xl bg-white p-4 text-sm shadow-sm">
         {(o.order_items as { name: string; quantity: number; unit_price: number }[]).map((i, n) => (

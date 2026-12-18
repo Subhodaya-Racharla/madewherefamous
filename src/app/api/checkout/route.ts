@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 import { razorpay } from "@/lib/razorpay";
 import { deliveryFeeFor } from "@/lib/pricing";
+import { assignShops } from "@/lib/shipping";
 import type { Address } from "@/lib/types";
 
 type InItem = { foodId: string; shopId: string | null; qty: number };
@@ -76,13 +77,38 @@ export async function POST(req: Request) {
 
   await db.from("order_items").insert(lines.map((l) => ({ ...l, order_id: order.id })));
 
+  // Pick the shop for each item now, so the payment can be split before money moves.
+  let assigned;
+  try {
+    assigned = await assignShops(order.id);
+  } catch (e) {
+    await db.from("orders").update({ status: "cancelled" }).eq("id", order.id);
+    const msg = e instanceof Error ? e.message : "";
+    return NextResponse.json(
+      { error: /stock/.test(msg) ? msg.replace(/^No partner shop has/, "Sorry, no shop has") : "Some items can't be ordered right now" },
+      { status: 400 },
+    );
+  }
+
+  // Razorpay Route: each shop with a linked account gets its share automatically; you keep the rest.
+  const perShop = new Map<string, number>();
+  for (const it of assigned) perShop.set(it.shop_id!, (perShop.get(it.shop_id!) ?? 0) + it.shop_price * it.quantity);
+  const { data: shopAccts } = await db.from("shops").select("id,razorpay_account_id").in("id", [...perShop.keys()]);
+  const transfers = [];
+  for (const [shopId, amount] of perShop) {
+    const acc = shopAccts?.find((x) => x.id === shopId)?.razorpay_account_id;
+    await db.from("transfers").insert({ order_id: order.id, shop_id: shopId, amount, status: acc ? "scheduled" : "manual" });
+    if (acc) transfers.push({ account: acc, amount: amount * 100, currency: "INR", notes: { order_no: order.order_no }, on_hold: false });
+  }
+
   try {
     const rp = await razorpay().orders.create({
       amount: grand * 100,
       currency: "INR",
       receipt: order.order_no,
       notes: { order_id: order.id },
-    });
+      ...(transfers.length ? { transfers } : {}),
+    } as Parameters<ReturnType<typeof razorpay>["orders"]["create"]>[0]);
     await db.from("orders").update({ razorpay_order_id: rp.id }).eq("id", order.id);
     return NextResponse.json({
       orderId: order.id,

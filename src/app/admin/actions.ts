@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { createAdminClient, getProfile } from "@/lib/supabase/server";
+import { shipOrder } from "@/lib/shipping";
 
 async function db() {
   const me = await getProfile();
@@ -49,6 +50,7 @@ export async function saveFood(f: FormData) {
     unit: str(f, "unit") || "1 box",
     customer_price: int(f, "customer_price") ?? 0,
     sort_order: int(f, "sort_order") ?? 0,
+    weight_grams: int(f, "weight_grams") ?? 500,
     visible: f.get("visible") === "on",
     in_carousel: f.get("in_carousel") === "on",
   };
@@ -83,12 +85,25 @@ export async function saveShop(f: FormData) {
     town_id: str(f, "town_id"),
     story: str(f, "story") || null,
     since_year: int(f, "since_year"),
-    upi_id: str(f, "upi_id") || null,
+    email: str(f, "email") || null,
+    address_line: str(f, "address_line") || null,
+    city: str(f, "city") || null,
+    state: str(f, "state") || null,
+    pincode: str(f, "pincode").replace(/\D/g, "").slice(0, 6) || null,
+    razorpay_account_id: str(f, "razorpay_account_id") || null,
     status: str(f, "status") || "approved",
   };
   if (!row.name || !row.town_id) return;
   const image = await imageFrom(d, f, "shops");
   if (id) {
+    const { data: before } = await d.from("shops").select("address_line,city,state,pincode,phone").eq("id", id).single();
+    if (
+      before &&
+      (before.address_line !== row.address_line || before.city !== row.city || before.state !== row.state ||
+        before.pincode !== row.pincode || before.phone !== row.phone)
+    ) {
+      Object.assign(row, { shiprocket_pickup: null });
+    }
     if (image !== undefined) {
       const { data: old } = await d.from("shops").select("image_url").eq("id", id).single();
       await dropImage(d, old?.image_url);
@@ -116,17 +131,10 @@ export async function saveShopProduct(f: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function setOrderStatus(f: FormData) {
-  const d = await db();
+export async function bookCourier(f: FormData) {
+  await db();
   const id = str(f, "id");
-  const status = str(f, "status");
-  const assigned_shop_id = str(f, "assigned_shop_id") || null;
-  const place = str(f, "place") || null;
-  const { data: before } = await d.from("orders").select("status").eq("id", id).single();
-  await d.from("orders").update({ status, assigned_shop_id }).eq("id", id);
-  if (before && before.status !== status) {
-    await d.from("order_events").insert({ order_id: id, status, place });
-  }
+  if (id) await shipOrder(id, { force: true });
   revalidatePath("/admin");
 }
 
@@ -134,7 +142,14 @@ export async function saveSettings(f: FormData) {
   const d = await db();
   await d
     .from("settings")
-    .update({ delivery_fee: int(f, "delivery_fee") ?? 40, free_delivery_above: int(f, "free_delivery_above") ?? 800 })
+    .update({
+      delivery_fee: int(f, "delivery_fee") ?? 40,
+      free_delivery_above: int(f, "free_delivery_above") ?? 800,
+      box_length_cm: int(f, "box_length_cm") ?? 20,
+      box_breadth_cm: int(f, "box_breadth_cm") ?? 15,
+      box_height_cm: int(f, "box_height_cm") ?? 10,
+      auto_ship: f.get("auto_ship") === "on",
+    })
     .eq("id", 1);
   revalidatePath("/", "layout");
 }

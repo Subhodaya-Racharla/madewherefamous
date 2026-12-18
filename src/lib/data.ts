@@ -20,13 +20,17 @@ function mapFood(r: FoodRow): Food {
 export const getFoods = cache(async (): Promise<Food[]> => {
   if (!isSupabaseConfigured) return demoFoods;
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("famous_foods")
-    .select("id,slug,name,description,unit,customer_price,image_url,in_carousel,sort_order,towns(name)")
-    .eq("visible", true)
-    .order("sort_order");
+  const [{ data, error }, { data: menu }] = await Promise.all([
+    supabase
+      .from("famous_foods")
+      .select("id,slug,name,description,unit,customer_price,image_url,in_carousel,sort_order,towns(name)")
+      .eq("visible", true)
+      .order("sort_order"),
+    supabase.from("shop_menu").select("food_id").eq("in_stock", true),
+  ]);
   if (error) throw error;
-  return (data as unknown as FoodRow[]).map(mapFood);
+  const stocked = new Set((menu ?? []).map((m) => m.food_id as string));
+  return (data as unknown as FoodRow[]).map((r) => ({ ...mapFood(r), available: stocked.has(r.id) }));
 });
 
 type ShopRow = {

@@ -11,6 +11,7 @@ export type Food = {
   image_url?: string | null;
   in_carousel: boolean;
   sort_order: number;
+  available?: boolean; // false = no partner shop stocks it yet
 };
 
 export type Shop = {
