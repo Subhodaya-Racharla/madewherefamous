@@ -5,6 +5,7 @@ import "./globals.css";
 import { CartProvider } from "@/components/cart-provider";
 import { AppHeader } from "@/components/app-header";
 import { BottomNav } from "@/components/bottom-nav";
+import { SiteFooter } from "@/components/site-footer";
 
 export const metadata: Metadata = {
   title: "MadeWhereFamous — Famous foods, made where they're famous",
@@ -21,7 +22,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <CartProvider>
           <AppHeader />
-          <main className="mx-auto max-w-2xl pb-40">{children}</main>
+          <main className="mx-auto max-w-2xl pb-40">
+            {children}
+            <SiteFooter />
+          </main>
           <BottomNav />
         </CartProvider>
       </body>
