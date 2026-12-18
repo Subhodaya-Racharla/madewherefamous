@@ -94,9 +94,9 @@ Entry: **"List your shop"** link in the hamburger menu, also at `/seller` so it 
 4. Status = **Pending**. Nothing goes live until **admin approves**.
 
 ### 6.2 Dashboard (bottom tabs)
-- **Orders** — today's orders: item, quantity, pickup time. Button **"Ready"** when packed, so the rider knows to come.
+- **Orders** — today's orders: item, quantity, pickup time. Button **"Ready"** when packed, so the courier pickup goes ahead.
 - **Products** — their items with photos and shop prices. Edit price, add item, toggle **Out of stock**. They see only their own price, never the customer price.
-- **Payments** — every pickup payment received from our rider: date, order, amount.
+- **Payouts** — every Razorpay Route payout received: date, order, amount.
 - **Profile** — shop details, photos, address, UPI ID.
 
 ## 7. Delivery (automated)
