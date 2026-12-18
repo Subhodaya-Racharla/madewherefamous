@@ -61,12 +61,16 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
 
   const [link, setLink] = useState("");
   const [linkBusy, setLinkBusy] = useState(false);
+  const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const BAD = "Couldn't read that link. In Google Maps, tap Share → Copy link, and paste that here.";
 
   async function applyLink(text: string) {
     setError("");
+    setLinkMsg(null);
     const direct = parseLatLng(text);
     if (direct) {
       setLink("");
+      setLinkMsg({ ok: true, text: "Pin moved to that location. Check it on the map." });
       return move(direct.lat, direct.lng);
     }
     if (isShortMapsLink(text) || /https?:\/\//.test(text)) {
@@ -77,17 +81,20 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url: text }),
         });
-        const j = await r.json();
+        const j = await r.json().catch(() => ({}));
         if (r.ok && typeof j.lat === "number") {
           setLink("");
+          setLinkMsg({ ok: true, text: "Pin moved to that location. Check it on the map." });
           await move(j.lat, j.lng);
-        } else setError("Couldn't read that link. In WhatsApp, open the location, tap Share, and copy the Google Maps link.");
+        } else setLinkMsg({ ok: false, text: BAD });
+      } catch {
+        setLinkMsg({ ok: false, text: "No internet? Couldn't check that link. Try again." });
       } finally {
         setLinkBusy(false);
       }
       return;
     }
-    setError("That doesn't look like a location link. Paste a Google Maps or WhatsApp location link.");
+    setLinkMsg({ ok: false, text: "That doesn't look like a location link. Paste a Google Maps link." });
   }
 
   const linkBox = (
@@ -116,6 +123,8 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
           {linkBusy ? <Loader2 className="animate-spin" size={16} /> : "Use"}
         </button>
       </form>
+      {linkBusy && <p className="mt-2 text-xs text-muted">Reading the link…</p>}
+      {linkMsg && <p className={`mt-2 text-xs font-semibold ${linkMsg.ok ? "text-leaf" : "text-brand-dark"}`}>{linkMsg.text}</p>}
     </div>
   );
 
