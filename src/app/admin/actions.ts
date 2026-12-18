@@ -15,6 +15,30 @@ const int = (f: FormData, k: string) => {
 };
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
+type DB = ReturnType<typeof createAdminClient>;
+const BUCKET = "images";
+
+/** Uploads the photo from the form (if any) and returns the new image_url; undefined = keep the old one. */
+async function imageFrom(d: DB, f: FormData, folder: string): Promise<string | null | undefined> {
+  const file = f.get("image_file");
+  if (file instanceof File && file.size > 0) {
+    await d.storage.createBucket(BUCKET, { public: true }).catch(() => {}); // no-op if it already exists
+    const ext = (file.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+    const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await d.storage.from(BUCKET).upload(path, file, { contentType: file.type || "image/jpeg" });
+    if (error) throw new Error("Photo upload failed: " + error.message);
+    return d.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  }
+  if (str(f, "remove_image")) return null;
+  return undefined;
+}
+
+/** Deletes a stored photo when it is replaced or its item is deleted. */
+async function dropImage(d: DB, url: string | null | undefined) {
+  const marker = `/object/public/${BUCKET}/`;
+  if (url && url.includes(marker)) await d.storage.from(BUCKET).remove([url.split(marker)[1]]);
+}
+
 export async function saveFood(f: FormData) {
   const d = await db();
   const id = str(f, "id");
@@ -24,14 +48,21 @@ export async function saveFood(f: FormData) {
     description: str(f, "description") || null,
     unit: str(f, "unit") || "1 box",
     customer_price: int(f, "customer_price") ?? 0,
-    image_url: str(f, "image_url") || null,
     sort_order: int(f, "sort_order") ?? 0,
     visible: f.get("visible") === "on",
     in_carousel: f.get("in_carousel") === "on",
   };
   if (!row.name || !row.town_id) return;
-  if (id) await d.from("famous_foods").update(row).eq("id", id);
-  else await d.from("famous_foods").insert({ ...row, slug: `${slugify(row.name)}-${Date.now().toString(36)}` });
+  const image = await imageFrom(d, f, "foods");
+  if (id) {
+    if (image !== undefined) {
+      const { data: old } = await d.from("famous_foods").select("image_url").eq("id", id).single();
+      await dropImage(d, old?.image_url);
+    }
+    await d.from("famous_foods").update(image === undefined ? row : { ...row, image_url: image }).eq("id", id);
+  } else {
+    await d.from("famous_foods").insert({ ...row, image_url: image ?? null, slug: `${slugify(row.name)}-${Date.now().toString(36)}` });
+  }
   revalidatePath("/", "layout");
 }
 
@@ -52,13 +83,20 @@ export async function saveShop(f: FormData) {
     town_id: str(f, "town_id"),
     story: str(f, "story") || null,
     since_year: int(f, "since_year"),
-    image_url: str(f, "image_url") || null,
     upi_id: str(f, "upi_id") || null,
     status: str(f, "status") || "approved",
   };
   if (!row.name || !row.town_id) return;
-  if (id) await d.from("shops").update(row).eq("id", id);
-  else await d.from("shops").insert({ ...row, slug: `${slugify(row.name)}-${Date.now().toString(36)}` });
+  const image = await imageFrom(d, f, "shops");
+  if (id) {
+    if (image !== undefined) {
+      const { data: old } = await d.from("shops").select("image_url").eq("id", id).single();
+      await dropImage(d, old?.image_url);
+    }
+    await d.from("shops").update(image === undefined ? row : { ...row, image_url: image }).eq("id", id);
+  } else {
+    await d.from("shops").insert({ ...row, image_url: image ?? null, slug: `${slugify(row.name)}-${Date.now().toString(36)}` });
+  }
   revalidatePath("/", "layout");
 }
 
@@ -98,5 +136,48 @@ export async function saveSettings(f: FormData) {
     .from("settings")
     .update({ delivery_fee: int(f, "delivery_fee") ?? 40, free_delivery_above: int(f, "free_delivery_above") ?? 800 })
     .eq("id", 1);
+  revalidatePath("/", "layout");
+}
+
+// ───────── Delete ─────────
+// Items that already appear in orders can't be removed from the database (order history needs them),
+// so those are hidden instead: foods become invisible, shops become "rejected".
+
+export async function deleteFood(f: FormData) {
+  const d = await db();
+  const id = str(f, "id");
+  if (!id) return;
+  const { data: old } = await d.from("famous_foods").select("image_url").eq("id", id).single();
+  const { error } = await d.from("famous_foods").delete().eq("id", id);
+  if (error) await d.from("famous_foods").update({ visible: false, in_carousel: false }).eq("id", id);
+  else await dropImage(d, old?.image_url);
+  revalidatePath("/", "layout");
+}
+
+export async function deleteShop(f: FormData) {
+  const d = await db();
+  const id = str(f, "id");
+  if (!id) return;
+  const { data: old } = await d.from("shops").select("image_url").eq("id", id).single();
+  const { error } = await d.from("shops").delete().eq("id", id);
+  if (error) await d.from("shops").update({ status: "rejected" }).eq("id", id);
+  else await dropImage(d, old?.image_url);
+  revalidatePath("/", "layout");
+}
+
+export async function deleteTown(f: FormData) {
+  const d = await db();
+  const id = str(f, "id");
+  if (!id) return;
+  // only works when no food or shop uses this town
+  await d.from("towns").delete().eq("id", id);
+  revalidatePath("/admin");
+}
+
+export async function saveTown(f: FormData) {
+  const d = await db();
+  const id = str(f, "id");
+  const name = str(f, "name");
+  if (id && name) await d.from("towns").update({ name, district: str(f, "district") || null }).eq("id", id);
   revalidatePath("/", "layout");
 }

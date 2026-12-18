@@ -3,7 +3,11 @@ import { redirect } from "next/navigation";
 import { createAdminClient, getProfile, isSupabaseConfigured } from "@/lib/supabase/server";
 import { rupees } from "@/lib/pricing";
 import { STATUS_LABEL } from "@/lib/status";
-import { addTown, saveFood, saveSettings, saveShop, saveShopProduct, setOrderStatus } from "./actions";
+import {
+  addTown, deleteFood, deleteShop, deleteTown, saveFood, saveSettings, saveShop, saveShopProduct, saveTown, setOrderStatus,
+} from "./actions";
+import { ImageInput } from "@/components/image-input";
+import { DeleteButton } from "@/components/confirm-button";
 
 export const metadata = { title: "Admin — MadeWhereFamous" };
 
@@ -60,7 +64,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                   </select>
                   <input name="customer_price" type="number" placeholder="Customer price ₹" defaultValue={f?.customer_price} className={input} required />
                   <input name="unit" placeholder="Box of 10 / 500 g" defaultValue={f?.unit} className={input} />
-                  <input name="image_url" placeholder="Photo URL" defaultValue={f?.image_url ?? ""} className={`${input} col-span-2`} />
+                  <ImageInput current={f?.image_url} />
                   <input name="description" placeholder="Short description" defaultValue={f?.description ?? ""} className={`${input} col-span-2`} />
                   <input name="sort_order" type="number" placeholder="Order" defaultValue={f?.sort_order ?? 0} className={input} />
                   <div className="flex items-center gap-3 text-sm">
@@ -68,14 +72,38 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                     <label className="flex items-center gap-1"><input type="checkbox" name="in_carousel" defaultChecked={f?.in_carousel ?? true} /> Carousel</label>
                   </div>
                 </div>
-                <button className={btn}>{f ? "Save" : "Add food"}</button>
+                <div className="flex gap-2">
+                  <button className={btn}>{f ? "Save" : "Add food"}</button>
+                  {f && (
+                    <DeleteButton
+                      action={deleteFood}
+                      message={`Delete ${f.name}? If it was ever ordered, it will be hidden instead.`}
+                    />
+                  )}
+                </div>
               </form>
             ))}
-            <form action={addTown} className="flex gap-2 rounded-2xl bg-white p-4 shadow-sm">
-              <input name="name" placeholder="New town" className={input} required />
-              <input name="district" placeholder="District" className={input} />
-              <button className={btn}>Add</button>
-            </form>
+            <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-muted">Towns</p>
+              {towns?.map((t) => (
+                <form key={t.id} action={saveTown} className="flex gap-2">
+                  <input type="hidden" name="id" value={t.id} />
+                  <input name="name" defaultValue={t.name} className={input} required />
+                  <input name="district" defaultValue={t.district ?? ""} placeholder="District" className={input} />
+                  <button className={btn}>Save</button>
+                  <DeleteButton
+                    action={deleteTown}
+                    label=""
+                    message={`Delete ${t.name}? This only works if no food or shop uses this town.`}
+                  />
+                </form>
+              ))}
+              <form action={addTown} className="flex gap-2 border-t border-dashed border-line pt-3">
+                <input name="name" placeholder="New town" className={input} required />
+                <input name="district" placeholder="District" className={input} />
+                <button className={btn}>Add</button>
+              </form>
+            </div>
           </>
         )}
 
@@ -95,17 +123,25 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
                   <input name="phone" placeholder="Phone" defaultValue={s?.phone ?? ""} className={input} />
                   <input name="since_year" type="number" placeholder="Since year" defaultValue={s?.since_year ?? ""} className={input} />
                   <input name="upi_id" placeholder="UPI ID" defaultValue={s?.upi_id ?? ""} className={input} />
-                  <input name="image_url" placeholder="Photo URL" defaultValue={s?.image_url ?? ""} className={`${input} col-span-2`} />
+                  <ImageInput current={s?.image_url} />
                   <textarea name="story" placeholder="Short story of the shop" defaultValue={s?.story ?? ""} className={`${input} col-span-2`} />
                   <select name="status" defaultValue={s?.status ?? "approved"} className={input}>
                     {["approved", "pending", "paused", "rejected"].map((x) => <option key={x}>{x}</option>)}
                   </select>
                 </div>
-                <button className={btn}>{s ? "Save shop" : "Add shop"}</button>
+                <div className="flex gap-2">
+                  <button className={btn}>{s ? "Save shop" : "Add shop"}</button>
+                  {s && (
+                    <DeleteButton
+                      action={deleteShop}
+                      message={`Delete ${s.name}? If it has orders, it will be marked rejected instead.`}
+                    />
+                  )}
+                </div>
               </form>
               {s && (
                 <div className="border-t border-dashed border-line pt-3">
-                  <p className="mb-2 text-xs font-bold text-muted">What this shop sells · shop price (what we pay) — leave price empty to remove</p>
+                  <p className="mb-2 text-xs font-bold text-muted">What this shop sells · shop price (what we pay). Clear the price and Save to remove.</p>
                   {foods?.filter((f) => f.town_id === s.town_id).map((f) => {
                     const row = sp?.find((x) => x.shop_id === s.id && x.food_id === f.id);
                     return (
