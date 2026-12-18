@@ -12,7 +12,7 @@ Stack: Next.js 16 · Supabase · Razorpay · OpenStreetMap (Leaflet) · Tailwind
 - **Shops**: filter by "Atreyapuram Pootharekulu" etc., big shop cards, shop page with its own menu
 - **Cart**: mandatory current-location pin (drag to move), flat/landmark/phone, bill with delivery fee (free above a limit), Razorpay checkout (UPI QR, apps, cards). No cash on delivery.
 - **My Orders**: order list + tracking timeline
-- **Login**: Google (free). Phone OTP later.
+- **Login**: email login link (free, no setup). Google login can be switched on with `NEXT_PUBLIC_GOOGLE_LOGIN=on` once a Google OAuth client is added in Supabase. Phone OTP later.
 - **Hamburger menu**: My Orders, About, Contact, List your shop
 - **/admin**: orders (status, assign shop, place), famous foods (customer price, photo, carousel), shops + shop prices with your margin, delivery settings
 
