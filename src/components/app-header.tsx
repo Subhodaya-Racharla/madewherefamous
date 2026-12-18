@@ -3,10 +3,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown, Info, Mail, MapPin, Menu, Package, Store, User, X } from "lucide-react";
 import { useCart } from "./cart-provider";
+import { LocationPicker } from "./location-picker";
 
 export function AppHeader() {
-  const { address } = useCart();
+  const { address, setAddress } = useCart();
   const [open, setOpen] = useState(false);
+  const [locOpen, setLocOpen] = useState(false);
 
   const place = address?.map_address?.split(",").slice(0, 2).join(",") || "Set delivery location";
 
@@ -14,7 +16,11 @@ export function AppHeader() {
     <>
       <header className="sticky top-0 z-30 bg-cream/95 backdrop-blur supports-[backdrop-filter]:bg-cream/80">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">
-          <Link href="/cart#location" className="flex min-w-0 flex-1 items-start gap-1.5">
+          <button
+            onClick={() => setLocOpen(true)}
+            aria-label="Set delivery location"
+            className="flex min-w-0 flex-1 items-start gap-1.5 text-left"
+          >
             <MapPin className="mt-0.5 shrink-0 text-brand" size={22} fill="currentColor" stroke="white" />
             <span className="min-w-0">
               <span className="flex items-center gap-0.5 text-[15px] font-extrabold leading-tight">
@@ -22,7 +28,7 @@ export function AppHeader() {
               </span>
               <span className="block truncate text-xs text-muted">{place}</span>
             </span>
-          </Link>
+          </button>
           <button
             onClick={() => setOpen(true)}
             aria-label="Open menu"
@@ -39,6 +45,27 @@ export function AppHeader() {
           </Link>
         </div>
       </header>
+
+      {locOpen && (
+        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
+          <button aria-label="Close location" className="absolute inset-0 bg-ink/40" onClick={() => setLocOpen(false)} />
+          <div className="absolute inset-x-0 bottom-0 mx-auto max-h-[90vh] max-w-2xl overflow-y-auto rounded-t-3xl bg-cream p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <p className="text-lg font-extrabold">Delivery location</p>
+              <button aria-label="Close" onClick={() => setLocOpen(false)}>
+                <X />
+              </button>
+            </div>
+            <LocationPicker
+              initial={address}
+              onSave={(a) => {
+                setAddress(a);
+                setLocOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
