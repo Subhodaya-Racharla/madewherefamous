@@ -1,0 +1,19 @@
+import { createAdminClient } from "./supabase/server";
+
+/** Marks an order paid exactly once (safe to call from both the verify route and the webhook). */
+export async function markOrderPaid(razorpayOrderId: string, paymentId: string) {
+  const db = createAdminClient();
+  const { data: updated } = await db
+    .from("orders")
+    .update({ payment_status: "paid", status: "placed", razorpay_payment_id: paymentId, paid_at: new Date().toISOString() })
+    .eq("razorpay_order_id", razorpayOrderId)
+    .eq("payment_status", "pending")
+    .select("id")
+    .maybeSingle();
+
+  if (updated) {
+    await db.from("order_events").insert({ order_id: updated.id, status: "placed", note: "Payment received" });
+  }
+  const { data } = await db.from("orders").select("id").eq("razorpay_order_id", razorpayOrderId).maybeSingle();
+  return data?.id ?? null;
+}

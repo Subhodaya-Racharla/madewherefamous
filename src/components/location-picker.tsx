@@ -1,0 +1,146 @@
+"use client";
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import { Crosshair, Loader2, MapPin } from "lucide-react";
+import type { Address } from "@/lib/types";
+
+const LocationMap = dynamic(() => import("./location-map"), {
+  ssr: false,
+  loading: () => <div className="h-64 w-full animate-pulse bg-sand" />,
+});
+
+async function reverseGeocode(lat: number, lng: number) {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=0`,
+      { headers: { "Accept-Language": "en" } },
+    );
+    const j = await r.json();
+    return (j.display_name as string) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function LocationPicker({ initial, onSave }: { initial: Address | null; onSave: (a: Address) => void }) {
+  const [pos, setPos] = useState<{ lat: number; lng: number } | null>(initial ? { lat: initial.lat, lng: initial.lng } : null);
+  const [mapAddress, setMapAddress] = useState(initial?.map_address ?? "");
+  const [flat, setFlat] = useState(initial?.flat ?? "");
+  const [landmark, setLandmark] = useState(initial?.landmark ?? "");
+  const [name, setName] = useState(initial?.receiver_name ?? "");
+  const [phone, setPhone] = useState(initial?.receiver_phone ?? "");
+  const [locating, setLocating] = useState(false);
+  const [error, setError] = useState("");
+
+  async function move(lat: number, lng: number) {
+    setPos({ lat, lng });
+    setMapAddress("Finding address…");
+    setMapAddress(await reverseGeocode(lat, lng));
+  }
+
+  function useCurrent() {
+    setError("");
+    if (!navigator.geolocation) {
+      setError("Your browser can't share location. Please try another browser.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setLocating(false);
+        move(p.coords.latitude, p.coords.longitude);
+      },
+      () => {
+        setLocating(false);
+        setError("Location permission is needed to deliver. Please allow location and try again.");
+      },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
+
+  const phoneOk = /^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").slice(-10));
+  const canSave = pos && flat.trim() && name.trim() && phoneOk;
+
+  return (
+    <div className="space-y-4">
+      {!pos ? (
+        <button
+          onClick={useCurrent}
+          disabled={locating}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-4 font-bold text-white shadow-lg shadow-brand/20 disabled:opacity-70"
+        >
+          {locating ? <Loader2 className="animate-spin" size={20} /> : <Crosshair size={20} />}
+          {locating ? "Finding you…" : "Use my current location"}
+        </button>
+      ) : (
+        <>
+          <div className="overflow-hidden rounded-2xl border border-line">
+            <LocationMap lat={pos.lat} lng={pos.lng} onMove={move} />
+            <div className="flex items-start gap-2 bg-white p-3 text-[13px]">
+              <MapPin size={16} className="mt-0.5 shrink-0 text-brand" />
+              <span className="text-muted">{mapAddress || "Pin set"}</span>
+            </div>
+          </div>
+          <p className="text-xs text-muted">Ordering for someone else? Drag the pin or tap the map to their place.</p>
+          <button onClick={useCurrent} className="flex items-center gap-1.5 text-sm font-bold text-brand">
+            <Crosshair size={16} /> Use current location again
+          </button>
+          <div className="grid gap-3">
+            <Field label="House / flat no., building *" value={flat} onChange={setFlat} placeholder="e.g. Flat 302, Sai Residency" />
+            <Field label="Landmark" value={landmark} onChange={setLandmark} placeholder="e.g. Near Ratnadeep" />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Receiver name *" value={name} onChange={setName} />
+              <Field label="Phone *" value={phone} onChange={setPhone} inputMode="tel" placeholder="10 digits" />
+            </div>
+          </div>
+          <button
+            disabled={!canSave}
+            onClick={() =>
+              canSave &&
+              onSave({
+                lat: pos.lat,
+                lng: pos.lng,
+                map_address: mapAddress,
+                flat: flat.trim(),
+                landmark: landmark.trim(),
+                receiver_name: name.trim(),
+                receiver_phone: phone.replace(/\D/g, "").slice(-10),
+              })
+            }
+            className="w-full rounded-2xl bg-ink py-3.5 font-bold text-cream disabled:opacity-40"
+          >
+            Save address
+          </button>
+        </>
+      )}
+      {error && <p className="rounded-xl bg-brand/10 p-3 text-sm text-brand-dark">{error}</p>}
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  inputMode,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  inputMode?: "tel";
+}) {
+  return (
+    <label className="block">
+      <span className="text-xs font-bold text-muted">{label}</span>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        inputMode={inputMode}
+        className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[15px] outline-none focus:border-brand"
+      />
+    </label>
+  );
+}
