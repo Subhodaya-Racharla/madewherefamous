@@ -14,6 +14,11 @@ const pin = L.divIcon({
 function Recenter({ lat, lng }: { lat: number; lng: number }) {
   const map = useMap();
   useEffect(() => {
+    // maps opened inside a sliding panel need a size refresh, or tiles stay grey
+    const t = setTimeout(() => map.invalidateSize(), 250);
+    return () => clearTimeout(t);
+  }, [map]);
+  useEffect(() => {
     map.setView([lat, lng], Math.max(map.getZoom(), 17));
   }, [lat, lng, map]);
   return null;

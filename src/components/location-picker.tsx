@@ -84,7 +84,12 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
         const j = await r.json().catch(() => ({}));
         if (r.ok && typeof j.lat === "number") {
           setLink("");
-          setLinkMsg({ ok: true, text: "Pin moved to that location. Check it on the map." });
+          setLinkMsg({
+            ok: true,
+            text: j.approx
+              ? "Pin moved to that village/area. Drag it to the exact house."
+              : "Pin moved to that location. Check it on the map.",
+          });
           await move(j.lat, j.lng);
         } else setLinkMsg({ ok: false, text: BAD });
       } catch {
