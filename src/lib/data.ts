@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { demoFoods, demoSettings, demoShops } from "./demo-data";
 import { createClient, isSupabaseConfigured } from "./supabase/server";
 import type { Food, Settings, Shop } from "./types";
@@ -16,7 +17,7 @@ function mapFood(r: FoodRow): Food {
   };
 }
 
-export async function getFoods(): Promise<Food[]> {
+export const getFoods = cache(async (): Promise<Food[]> => {
   if (!isSupabaseConfigured) return demoFoods;
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -26,14 +27,14 @@ export async function getFoods(): Promise<Food[]> {
     .order("sort_order");
   if (error) throw error;
   return (data as unknown as FoodRow[]).map(mapFood);
-}
+});
 
 type ShopRow = {
   id: string; slug: string; name: string; owner_name: string | null; story: string | null;
   since_year: number | null; image_url: string | null; rating: number; towns: { name: string } | null;
 };
 
-export async function getShops(): Promise<Shop[]> {
+export const getShops = cache(async (): Promise<Shop[]> => {
   if (!isSupabaseConfigured) return demoShops;
   const supabase = await createClient();
   const [{ data: shops, error }, { data: menu }] = await Promise.all([
@@ -46,7 +47,7 @@ export async function getShops(): Promise<Shop[]> {
     since_year: s.since_year, image_url: s.image_url, rating: Number(s.rating), town: s.towns?.name ?? "",
     food_ids: (menu ?? []).filter((m) => m.shop_id === s.id && m.in_stock).map((m) => m.food_id as string),
   }));
-}
+});
 
 export async function getShop(slug: string) {
   const shops = await getShops();

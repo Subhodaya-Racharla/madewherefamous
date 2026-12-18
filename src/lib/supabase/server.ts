@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 export const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 export const supabaseAnonKey =
@@ -32,17 +33,18 @@ export function createAdminClient() {
   return createPlainClient(supabaseUrl, key, { auth: { persistSession: false } });
 }
 
-export async function getUser() {
+// cache(): asked once per page load, even if several parts of the page need it
+export const getUser = cache(async () => {
   if (!isSupabaseConfigured) return null;
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   return data.user;
-}
+});
 
-export async function getProfile() {
+export const getProfile = cache(async () => {
   const user = await getUser();
   if (!user) return null;
   const supabase = await createClient();
   const { data } = await supabase.from("profiles").select("*").eq("id", user.id).single();
   return data as { id: string; full_name: string | null; email: string | null; role: string } | null;
-}
+});
