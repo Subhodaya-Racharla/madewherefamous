@@ -10,16 +10,27 @@ const LocationMap = dynamic(() => import("./location-map"), {
   loading: () => <div className="h-64 w-full animate-pulse bg-sand" />,
 });
 
-async function reverseGeocode(lat: number, lng: number) {
+type Geo = { display: string; area: string; city: string; state: string; pincode: string };
+
+// Free reverse lookup: turns the pin into area, city, state and pincode (customer can edit).
+async function reverseGeocode(lat: number, lng: number): Promise<Geo | null> {
   try {
     const r = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=0`,
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
       { headers: { "Accept-Language": "en" } },
     );
     const j = await r.json();
-    return (j.display_name as string) ?? "";
+    const a = (j.address ?? {}) as Record<string, string>;
+    const area = [a.road, a.neighbourhood || a.suburb || a.quarter || a.hamlet].filter(Boolean).join(", ");
+    return {
+      display: (j.display_name as string) ?? "",
+      area,
+      city: a.city || a.town || a.village || a.city_district || a.county || a.state_district || "",
+      state: a.state || "",
+      pincode: (a.postcode || "").replace(/\D/g, "").slice(0, 6),
+    };
   } catch {
-    return "";
+    return null;
   }
 }
 
@@ -28,6 +39,10 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
   const [mapAddress, setMapAddress] = useState(initial?.map_address ?? "");
   const [flat, setFlat] = useState(initial?.flat ?? "");
   const [landmark, setLandmark] = useState(initial?.landmark ?? "");
+  const [area, setArea] = useState(initial?.area ?? "");
+  const [city, setCity] = useState(initial?.city ?? "");
+  const [stateName, setStateName] = useState(initial?.state ?? "");
+  const [pincode, setPincode] = useState(initial?.pincode ?? "");
   const [name, setName] = useState(initial?.receiver_name ?? "");
   const [phone, setPhone] = useState(initial?.receiver_phone ?? "");
   const [locating, setLocating] = useState(false);
@@ -36,7 +51,14 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
   async function move(lat: number, lng: number) {
     setPos({ lat, lng });
     setMapAddress("Finding address…");
-    setMapAddress(await reverseGeocode(lat, lng));
+    const g = await reverseGeocode(lat, lng);
+    setMapAddress(g?.display ?? "");
+    if (g) {
+      setArea(g.area);
+      setCity(g.city);
+      setStateName(g.state);
+      setPincode(g.pincode);
+    }
   }
 
   function useCurrent() {
@@ -134,7 +156,8 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
   );
 
   const phoneOk = /^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").slice(-10));
-  const canSave = pos && flat.trim() && name.trim() && phoneOk;
+  const pinOk = /^[1-9]\d{5}$/.test(pincode);
+  const canSave = pos && flat.trim() && area.trim() && city.trim() && stateName.trim() && pinOk && name.trim() && phoneOk;
 
   return (
     <div className="space-y-4">
@@ -165,7 +188,20 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
           {linkBox}
           <div className="grid gap-3">
             <Field label="House / flat no., building *" value={flat} onChange={setFlat} placeholder="e.g. Flat 302, Sai Residency" />
+            <Field label="Street / area *" value={area} onChange={setArea} placeholder="e.g. Road No. 12, Banjara Hills" />
             <Field label="Landmark" value={landmark} onChange={setLandmark} placeholder="e.g. Near Ratnadeep" />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="City / village *" value={city} onChange={setCity} />
+              <Field
+                label="Pincode *"
+                value={pincode}
+                onChange={(v) => setPincode(v.replace(/\D/g, "").slice(0, 6))}
+                inputMode="numeric"
+                placeholder="6 digits"
+              />
+            </div>
+            <Field label="State *" value={stateName} onChange={setStateName} placeholder="e.g. Telangana" />
+            {pincode.length > 0 && !pinOk && <p className="-mt-1 text-xs text-brand-dark">Pincode should be 6 digits.</p>}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Receiver name *" value={name} onChange={setName} />
               <Field label="Phone *" value={phone} onChange={setPhone} inputMode="tel" placeholder="10 digits" />
@@ -180,6 +216,10 @@ export function LocationPicker({ initial, onSave }: { initial: Address | null; o
                 lng: pos.lng,
                 map_address: mapAddress,
                 flat: flat.trim(),
+                area: area.trim(),
+                city: city.trim(),
+                state: stateName.trim(),
+                pincode,
                 landmark: landmark.trim(),
                 receiver_name: name.trim(),
                 receiver_phone: phone.replace(/\D/g, "").slice(-10),
@@ -207,7 +247,7 @@ function Field({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  inputMode?: "tel";
+  inputMode?: "tel" | "numeric";
 }) {
   return (
     <label className="block">

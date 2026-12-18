@@ -19,9 +19,13 @@ export async function POST(req: Request) {
     typeof a.lng !== "number" ||
     !a.flat?.trim() ||
     !a.receiver_name?.trim() ||
-    !/^[6-9]\d{9}$/.test(a.receiver_phone ?? "")
+    !/^[6-9]\d{9}$/.test(a.receiver_phone ?? "") ||
+    !/^[1-9]\d{5}$/.test(a.pincode ?? "") ||
+    !a.area?.trim() ||
+    !a.city?.trim() ||
+    !a.state?.trim()
   ) {
-    return NextResponse.json({ error: "Please set your delivery location and phone" }, { status: 400 });
+    return NextResponse.json({ error: "Please fill your full delivery address with pincode and phone" }, { status: 400 });
   }
 
   const db = createAdminClient();
@@ -58,6 +62,8 @@ export async function POST(req: Request) {
   const address = {
     lat: a.lat, lng: a.lng, map_address: String(a.map_address ?? "").slice(0, 300),
     flat: a.flat.trim().slice(0, 150), landmark: String(a.landmark ?? "").trim().slice(0, 150),
+    area: a.area!.trim().slice(0, 200), city: a.city!.trim().slice(0, 80), state: a.state!.trim().slice(0, 60),
+    pincode: a.pincode!,
     receiver_name: a.receiver_name.trim().slice(0, 80), receiver_phone: a.receiver_phone,
   };
 

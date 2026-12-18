@@ -86,8 +86,9 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
       <section className="rounded-3xl bg-white p-4 text-sm shadow-sm">
         <p className="font-bold">Delivering to {o.address.receiver_name}</p>
         <p className="text-muted">
-          {o.address.flat}
-          {o.address.landmark ? `, ${o.address.landmark}` : ""}
+          {[o.address.flat, o.address.area, o.address.landmark, o.address.city, o.address.state, o.address.pincode]
+            .filter(Boolean)
+            .join(", ")}
         </p>
       </section>
 

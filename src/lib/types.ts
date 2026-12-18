@@ -45,6 +45,10 @@ export type Address = {
   lng: number;
   map_address: string;
   flat: string;
+  area?: string; // street / locality
+  city?: string;
+  state?: string;
+  pincode?: string;
   landmark: string;
   receiver_name: string;
   receiver_phone: string;

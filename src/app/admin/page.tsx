@@ -202,7 +202,8 @@ async function Orders({ shops }: { shops: { id: string; name: string }[] }) {
           </div>
           <p>{(o.order_items as { name: string; quantity: number }[]).map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
           <p className="text-muted">
-            {o.address.receiver_name} · {o.address.receiver_phone} · {o.address.flat}, {o.address.landmark}{" "}
+            {o.address.receiver_name} · {o.address.receiver_phone} ·{" "}
+            {[o.address.flat, o.address.area, o.address.landmark, o.address.city, o.address.state, o.address.pincode].filter(Boolean).join(", ")}{" "}
             <a className="font-bold text-brand" target="_blank" href={`https://www.google.com/maps/search/?api=1&query=${o.address.lat},${o.address.lng}`}>Map</a>
           </p>
           <p className="font-bold">{rupees(o.grand_total)} · {o.payment_status}</p>

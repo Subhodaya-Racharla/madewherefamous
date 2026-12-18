@@ -31,7 +31,7 @@ export function CartView({ settings, paymentsReady }: { settings: Settings; paym
 
   async function pay() {
     setError("");
-    if (!address) {
+    if (!address || !address.pincode) {
       setEditing(true);
       document.getElementById("location")?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
@@ -104,16 +104,17 @@ export function CartView({ settings, paymentsReady }: { settings: Settings; paym
 
       {/* Address */}
       <section id="location" className="rounded-3xl bg-white p-4 shadow-sm">
-        {address && !editing ? (
+        {address && address.pincode && !editing ? (
           <div className="flex items-start gap-3">
             <MapPin className="mt-0.5 shrink-0 text-brand" size={20} />
             <div className="min-w-0 flex-1 text-sm">
               <p className="font-bold">Delivering to {address.receiver_name}</p>
               <p className="text-muted">
-                {address.flat}
-                {address.landmark ? `, ${address.landmark}` : ""}
+                {[address.flat, address.area, address.landmark].filter(Boolean).join(", ")}
               </p>
-              <p className="line-clamp-2 text-xs text-muted">{address.map_address}</p>
+              <p className="text-xs text-muted">
+                {[address.city, address.state, address.pincode].filter(Boolean).join(", ") || address.map_address}
+              </p>
             </div>
             <button onClick={() => setEditing(true)} className="text-sm font-extrabold text-brand">
               Change
